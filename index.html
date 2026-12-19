@@ -1,8 +1,9 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow,noarchive"><title>Private document</title>
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow,noarchive"><link rel=icon href="data:,"><title>Private document</title>
 <style>*{box-sizing:border-box}body{margin:0;background:#f4f5ef;color:#153c3b;font:16px/1.5 system-ui;min-height:98vh;display:grid;place-items:center;padding:22px}main{width:min(420px,100%);min-width:0;padding:28px;border:1px solid #c6d6cb;border-radius:18px;background:white}h1{font:34px Georgia;margin:8px 0}input,button{font:inherit;width:100%;padding:12px;border-radius:9px;border:1px solid #94afa8}button{margin-top:12px;background:#15554f;color:white;cursor:pointer}small{letter-spacing:2px}progress{width:100%;accent-color:#15554f}</style>
 <main><small>PRIVATE</small><h1>Encrypted document</h1><p id="state" role="status">Open your private link or paste the key below.</p><progress hidden id="bar"></progress><form id="entry"><input type="password" required autocomplete="off" id="key" aria-label="Document key" placeholder="Private link or key"><button>Open document</button></form></main>
 <script>
 const el=id=>document.getElementById(id)
+const openB=new URLSearchParams(location.search).get('plan')==='B'
 let start=location.hash.slice(1)
 if(start)history.replaceState(null,'',location.pathname)
 function bytes(raw){return Uint8Array.from(atob(raw.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))}
@@ -14,7 +15,8 @@ async function decrypt(secret){
   if(!/^[A-Za-z0-9_-]{43}$/.test(secret))throw new Error('key')
   const key=await crypto.subtle.importKey('raw',bytes(secret),'AES-GCM',false,['decrypt'])
   const open=async data=>new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:data.subarray(0,12)},key,data.subarray(12)))
-  const get=async name=>{const res=await fetch(name,{credentials:'omit',referrerPolicy:'no-referrer'});if(!res.ok)throw Error('network');return new Uint8Array(await res.arrayBuffer())}
+  const version=Date.now().toString(36)
+  const get=async name=>{const res=await fetch(name+'?v='+version,{cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});if(!res.ok)throw Error('network');return new Uint8Array(await res.arrayBuffer())}
   status.textContent='Checking your key…'
   const info=JSON.parse(new TextDecoder().decode(await open(await get('index.bin'))))
   const chunks=[];let next=0,count=0
@@ -25,6 +27,7 @@ async function decrypt(secret){
   const html=await new Response(raw.stream().pipeThrough(new DecompressionStream('gzip'))).text()
   status.textContent='Almost ready…'
   try{sessionStorage.setItem('private-document-key',secret)}catch{}
+  if(openB){try{sessionStorage.setItem('openPlanB','yes')}catch{}}
   document.open();document.write(html);document.close()
  }catch(e){
   try{sessionStorage.removeItem('private-document-key')}catch{}
